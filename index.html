@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🐦 3D Flappy Bird - Flying Animation</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body{
+      background:linear-gradient(135deg, #87CEEB 0%, #98D8E8 100%);
+      display:flex; justify-content:center; align-items:center;
+      height:100vh; font-family:Arial,sans-serif; overflow:hidden;
+    }
+    canvas{
+      border:4px solid #333; border-radius:15px;
+      box-shadow:0 15px 35px rgba(0,0,0,.4);
+      background:linear-gradient(to bottom, #87CEEB 0%, #E0F6FF 70%, #B8E6FF 100%);
+    }
+    #start-screen,#game-over{
+      position:absolute; top:50%; left:50%;
+      transform:translate(-50%,-50%);
+      background:linear-gradient(145deg, rgba(0,0,0,.9), rgba(20,20,40,.9));
+      color:#FFD700; padding:25px 45px; border-radius:20px; 
+      text-align:center; display:none;
+      box-shadow:0 10px 30px rgba(0,0,0,.6);
+      border:2px solid #FFD700;
+    }
+    h1 { font-size:28px; margin-bottom:10px; text-shadow:2px 2px 4px rgba(0,0,0,.8); }
+    button{
+      margin-top:20px; padding:12px 25px; font-size:18px;
+      background:linear-gradient(145deg, #FFD700, #FFA500);
+      border:none; border-radius:10px; cursor:pointer;
+      font-weight:bold; box-shadow:0 5px 15px rgba(255,215,0,.4);
+      transition:all .2s;
+    }
+    button:hover{
+      transform:translateY(-2px);
+      box-shadow:0 8px 20px rgba(255,215,0,.6);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+  <div id="start-screen">
+    <h1>🐦 3D Flappy Bird</h1>
+    <p>Click or Press SPACE to Fly</p>
+    <button onclick="startGame()">Start Game</button>
+  </div>
+
+  <div id="game-over">
+    <h1>Game Over!</h1>
+    <p>Score: <span id="final-score" style="font-size:24px; color:#00FF00;">0</span></p>
+    <button onclick="restartGame()">Play Again</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over');
+    const finalScoreEl = document.getElementById('final-score');
+
+    // ----- PERFECT SETTINGS -----
+    const GRAVITY = 0.25;
+    const FLAP    = -4;        // 🎯 Gentle flap -4 as requested
+    const PIPE_GAP = 150;
+    const PIPE_SPEED = 3;
+    const PIPE_INTERVAL = 100;
+    // ----------------------------
+
+    let bird, pipes = [], score = 0, frame = 0, gameRunning = false;
+    let stableTimer = 0;
+
+    function createBird(){
+      return {
+        x:80, y:canvas.height/2, velocity:0, radius:22,
+        wingAngle: 0,           // 🆕 Flying animation
+        bodyBob: 0,             // 🆕 Body bobbing
+        flap(){ 
+          this.velocity = FLAP;
+          this.wingAngle = -Math.PI/2;  // 🆕 Wing flap animation
+        },
+        update(){
+          if(stableTimer > 0){
+            stableTimer--;
+            this.velocity = 0;
+            return;
+          }
+
+          this.velocity += GRAVITY;
+          this.y += this.velocity;
+
+          // 🆕 Flying animations
+          this.wingAngle *= 0.9;  // Wing damping
+          this.bodyBob += 0.15;
+          if(this.bodyBob > Math.PI*2) this.bodyBob = 0;
+
+          if(this.y + this.radius > canvas.height - 50){
+            this.y = canvas.height - 50 - this.radius;
+            endGame();
+          }
+          if(this.y - this.radius < 0){
+            this.y = this.radius;
+            this.velocity = 0;
+          }
+        },
+        draw(){
+          ctx.save();
+          ctx.translate(this.x, this.y);
+
+          // 🆕 Body bobbing animation
+          const bobOffset = Math.sin(this.bodyBob) * 1.5;
+          ctx.translate(0, bobOffset);
+
+          // 🆕 Perfect bird body shape (oval + 3D gradient)
+          const bodyGradient = ctx.createRadialGradient(0, -3, 0, 0, 0, this.radius);
+          bodyGradient.addColorStop(0, '#FFFACD');
+          bodyGradient.addColorStop(0.4, '#FFD700');
+          bodyGradient.addColorStop(0.8, '#FFB347');
+          bodyGradient.addColorStop(1, '#FF8C00');
+
+          ctx.shadowColor = 'rgba(0,0,0,0.4)';
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetX = 3;
+          ctx.shadowOffsetY = 3;
+
+          // Body (oval shape)
+          ctx.fillStyle = bodyGradient;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, this.radius*0.85, this.radius*1.1, 0, 0, Math.PI*2);
+          ctx.fill();
+
+          // 🆕 WINGS ANIMATION! (2 wings flapping)
+          ctx.save();
+          
+          // Left wing
+          ctx.save();
+          ctx.rotate(this.wingAngle * 0.6);
+          ctx.fillStyle = 'rgba(255, 218, 185, 0.9)';
+          ctx.shadowBlur = 6;
+          ctx.beginPath();
+          ctx.ellipse(-15, 5, 18, 8, -0.3, 0, Math.PI*2);
+          ctx.fill();
+          ctx.restore();
+
+          // Right wing  
+          ctx.save();
+          ctx.rotate(this.wingAngle * 0.4);
+          ctx.fillStyle = 'rgba(255, 218, 185, 0.9)';
+          ctx.shadowBlur = 6;
+          ctx.beginPath();
+          ctx.ellipse(15, 3, 20, 7, 0.3, 0, Math.PI*2);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.restore();
+
+          // 🆕 Tail feathers
+          ctx.fillStyle = 'rgba(255, 165, 0, 0.8)';
+          ctx.beginPath();
+          ctx.moveTo(-12, 12);
+          ctx.lineTo(-18, 18);
+          ctx.lineTo(-8, 16);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(12, 10);
+          ctx.lineTo(18, 16);
+          ctx.lineTo(8, 14);
+          ctx.fill();
+
+          // 🆕 3D Eye (bigger & shiny)
+          const eyeGradient = ctx.createRadialGradient(12, -8, 0, 12, -8, 9);
+          eyeGradient.addColorStop(0, '#FFFFFF');
+          eyeGradient.addColorStop(0.6, '#E8E8E8');
+          eyeGradient.addColorStop(1, '#CCCCCC');
+
+          ctx.fillStyle = eyeGradient;
+          ctx.beginPath();
+          ctx.arc(12, -8, 9, 0, Math.PI*2);
+          ctx.fill();
+
+          ctx.fillStyle = '#2C2C2C';
+          ctx.beginPath();
+          ctx.arc(16, -7, 5, 0, Math.PI*2);
+          ctx.fill();
+
+          // Eye shine
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.beginPath();
+          ctx.arc(14, -9, 2.5, 0, Math.PI*2);
+          ctx.fill();
+
+          // 🆕 Realistic beak (3D)
+          const beakGradient = ctx.createLinearGradient(25, -3, 38, 3);
+          beakGradient.addColorStop(0, '#FFE4B5');
+          beakGradient.addColorStop(0.5, '#FF8C00');
+          beakGradient.addColorStop(1, '#FF4500');
+
+          ctx.shadowBlur = 5;
+          ctx.shadowColor = 'rgba(0,0,0,0.5)';
+          ctx.fillStyle = beakGradient;
+          ctx.beginPath();
+          ctx.moveTo(25, -4);
+          ctx.lineTo(38, -2);
+          ctx.lineTo(35, 2);
+          ctx.lineTo(25, 4);
+          ctx.closePath();
+          ctx.fill();
+
+          // Beak highlight
+          ctx.fillStyle = 'rgba(255,255,255,0.4)';
+          ctx.beginPath();
+          ctx.arc(30, -1, 3, 0, Math.PI);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.restore();
+        },
+        getCollisionRadius() { return this.radius * 0.85; }
+      };
+    }
+
+    function createPipe(x){
+      const min = 80;
+      const max = canvas.height-50-PIPE_GAP-min;
+      const h = Math.random()*(max-min)+min;
+      return {
+        x, top:h, bottom:h+PIPE_GAP, width:70, passed:false,
+        update(){ this.x -= PIPE_SPEED; },
+        draw(){
+          const topGradient = ctx.createLinearGradient(this.x, 0, this.x+20, 0);
+          topGradient.addColorStop(0, '#32CD32');
+          topGradient.addColorStop(0.7, '#228B22');
+          topGradient.addColorStop(1, '#006400');
+
+          const bottomGradient = ctx.createLinearGradient(this.x, canvas.height, this.x+20, canvas.height);
+          bottomGradient.addColorStop(0, '#32CD32');
+          bottomGradient.addColorStop(0.7, '#228B22');
+          bottomGradient.addColorStop(1, '#006400');
+
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.4)';
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetX = 3;
+          ctx.shadowOffsetY = 3;
+
+          ctx.fillStyle = topGradient;
+          ctx.fillRect(this.x, 0, this.width, this.top);
+          ctx.fillRect(this.x-10, this.top-40, this.width+20, 40);
+
+          const bh = canvas.height-50-this.bottom;
+          ctx.fillStyle = bottomGradient;
+          ctx.fillRect(this.x, this.bottom, this.width, bh);
+          ctx.fillRect(this.x-10, this.bottom, this.width+20, 40);
+
+          ctx.restore();
+
+          ctx.fillStyle = 'rgba(255,255,255,0.3)';
+          ctx.fillRect(this.x+5, 0, 8, this.top);
+          ctx.fillRect(this.x+5, this.bottom, 8, bh);
+        },
+        offscreen(){ return this.x+this.width<0; },
+        collidesWith(b){
+          const r = b.getCollisionRadius();
+          const bl = b.x-r, br = b.x+r,
+                bt = b.y-r, bb = b.y+r;
+          if(br>this.x && bl<this.x+this.width){
+            if(bt<this.top || bb>this.bottom) return true;
+          }
+          return false;
+        }
+      };
+    }
+
+    function initGame(){
+      bird = createBird();
+      pipes = [];
+      score = 0;
+      frame = 0;
+      gameRunning = false;
+      stableTimer = 0;
+      startScreen.style.display = 'block';
+      gameOverScreen.style.display = 'none';
+    }
+
+    function startGame(){
+      startScreen.style.display = 'none';
+      gameRunning = true;
+      stableTimer = 60;
+      pipes = [createPipe(canvas.width+100)];
+      requestAnimationFrame(gameLoop);
+    }
+
+    function endGame(){
+      gameRunning = false;
+      finalScoreEl.textContent = score;
+      gameOverScreen.style.display = 'block';
+    }
+
+    function restartGame(){
+      initGame();
+      startGame();
+    }
+
+    function update(){
+      if(!gameRunning) return;
+      bird.update();
+
+      frame++;
+      if(frame % PIPE_INTERVAL === 0){
+        pipes.push(createPipe(canvas.width+100));
+      }
+
+      pipes.forEach((p,i)=>{
+        p.update();
+        if(!p.passed && p.x+p.width < bird.x){
+          p.passed = true;
+          score++;
+        }
+        if(p.collidesWith(bird)) endGame();
+        if(p.offscreen()) pipes.splice(i,1);
+      });
+    }
+
+    function draw(){
+      const skyGradient = ctx.createLinearGradient(0,0,0,canvas.height);
+      skyGradient.addColorStop(0, '#87CEEB');
+      skyGradient.addColorStop(0.5, '#B0E0E6');
+      skyGradient.addColorStop(1, '#E0F6FF');
+      ctx.fillStyle = skyGradient;
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      const groundGradient = ctx.createLinearGradient(0, canvas.height-50, 0, canvas.height);
+      groundGradient.addColorStop(0, '#DAA520');
+      groundGradient.addColorStop(0.5, '#8B4513');
+      groundGradient.addColorStop(1, '#654321');
+
+      ctx.fillStyle = groundGradient;
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = 'rgba(0,0,0,0.5)';
+      ctx.shadowOffsetY = 5;
+      ctx.fillRect(0, canvas.height-50, canvas.width, 50);
+
+      ctx.fillStyle = '#228B22';
+      ctx.fillRect(0, canvas.height-45, canvas.width, 15);
+      ctx.shadowBlur = 0;
+
+      pipes.forEach(p=>p.draw());
+      bird.draw();
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.8)';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = '#FFD700';
+      ctx.font = 'bold 55px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(score, canvas.width/2, 85);
+      ctx.restore();
+    }
+
+    function gameLoop(){
+      update();
+      draw();
+      if(gameRunning) requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', e=>{
+      if((e.code==='Space' || e.code==='ArrowUp') && gameRunning)
+        bird.flap();
+    });
+    canvas.addEventListener('click',()=>{ 
+      if(gameRunning) bird.flap(); 
+    });
+
+    initGame();
+  </script>
+</body>
+</html>
